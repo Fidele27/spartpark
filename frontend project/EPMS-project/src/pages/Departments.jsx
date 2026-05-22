@@ -11,19 +11,37 @@ import { formatCurrency } from '../utils/formatCurrency'
 const emptyForm = { departmentCode: '', departmentName: '', grossSalary: '' }
 const emptyErrors = { departmentCode: '', departmentName: '', grossSalary: '' }
 
+const CODE_RE = /^[a-zA-Z0-9]+$/
+const NAME_RE = /^[a-zA-ZÀ-ÿ\s'\-&]+$/
+
 function validate(form) {
   const e = { ...emptyErrors }
-  
-  if (!form.departmentCode.trim()) e.departmentCode = 'Department code is required'
-  else if (form.departmentCode.trim().length < 2) e.departmentCode = 'At least 2 characters'
-  
-  if (!form.departmentName.trim()) e.departmentName = 'Department name is required'
-  else if (form.departmentName.trim().length < 2) e.departmentName = 'At least 2 characters'
-  
+
+  if (!form.departmentCode.trim()) {
+    e.departmentCode = 'Department code is required'
+  } else if (form.departmentCode.trim().length < 2) {
+    e.departmentCode = 'At least 2 characters'
+  } else if (!CODE_RE.test(form.departmentCode.trim())) {
+    e.departmentCode = 'Code must contain letters or numbers only (no spaces)'
+  }
+
+  if (!form.departmentName.trim()) {
+    e.departmentName = 'Department name is required'
+  } else if (form.departmentName.trim().length < 2) {
+    e.departmentName = 'At least 2 characters'
+  } else if (/^\d+$/.test(form.departmentName.trim())) {
+    e.departmentName = 'Name cannot be a number'
+  } else if (!NAME_RE.test(form.departmentName.trim())) {
+    e.departmentName = 'Name must contain letters only'
+  }
+
   const salary = Number(form.grossSalary)
-  if (!form.grossSalary) e.grossSalary = 'Gross salary is required'
-  else if (isNaN(salary) || salary < 0) e.grossSalary = 'Must be a positive number'
-  
+  if (!form.grossSalary) {
+    e.grossSalary = 'Gross salary is required'
+  } else if (isNaN(salary) || salary <= 0) {
+    e.grossSalary = 'Must be a positive number greater than 0'
+  }
+
   return e
 }
 
@@ -104,13 +122,17 @@ export default function Departments() {
   }
 
   const columns = [
-    { key: 'departmentCode', label: 'Code', render: r => <span className="badge-blue font-mono">{r.departmentCode}</span> },
+    { key: 'departmentCode', label: 'Code', render: r => <span className="badge-green-light font-mono">{r.departmentCode}</span> },
     { key: 'departmentName', label: 'Name' },
     { key: 'grossSalary', label: 'Gross Salary', render: r => <span className="font-semibold">{formatCurrency(r.grossSalary)}</span> },
     { key: 'actions', label: 'Actions', render: r => (
-      <div className="flex gap-2">
-        <Button variant="warning" icon={Pencil} onClick={() => openEdit(r)}>Edit</Button>
-        <Button variant="danger" icon={Trash2} onClick={() => handleDelete(r._id)}>Delete</Button>
+      <div className="flex gap-1.5">
+        <button onClick={() => openEdit(r)} className="p-1.5 rounded-md text-green-600 hover:bg-green-50 transition-all" title="Edit">
+          <Pencil size={16} />
+        </button>
+        <button onClick={() => handleDelete(r._id)} className="p-1.5 rounded-md text-green-800 hover:bg-green-50 transition-all" title="Delete">
+          <Trash2 size={16} />
+        </button>
       </div>
     )},
   ]

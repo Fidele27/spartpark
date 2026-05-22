@@ -1,14 +1,15 @@
-import { useState, useEffect } from 'react'
-import { Pencil, Plus, Trash2, AlertCircle } from 'lucide-react'
+import { useState, useEffect, useMemo } from 'react'
+import { Pencil, Plus, Trash2, AlertCircle, DollarSign, Calculator, Search, CheckCircle, Clock } from 'lucide-react'
 import { useSalary } from '../hooks/useSalary'
 import { useEmployees } from '../hooks/useEmployees'
 import { useDepartments } from '../hooks/useDepartments'
 import { useDeductions } from '../hooks/useDeductions'
+import { useToast } from '../context/ToastContext'
 import Table from '../components/Table'
 import Button from '../components/Button'
 import FormInput from '../components/FormInput'
 import Modal from '../components/Modal'
-import Alert from '../components/Alert'
+import ConfirmModal from '../components/ConfirmModal'
 import { formatCurrency } from '../utils/formatCurrency'
 
 const currentMonth = new Date().toISOString().slice(0, 7)
@@ -16,6 +17,7 @@ const currentMonth = new Date().toISOString().slice(0, 7)
 const emptyForm = {
   employee: '',
   department: '',
+  telephone: '',
   month: currentMonth,
 }
 
@@ -47,17 +49,38 @@ export default function Salary() {
   const { employees }   = useEmployees()
   const { departments } = useDepartments()
   const { deductions }  = useDeductions()
+  const { addToast } = useToast()
 
   const [modal, setModal]           = useState(false)
   const [editing, setEditing]       = useState(null)
   const [form, setForm]             = useState(emptyForm)
   const [errors, setErrors]         = useState(emptyErrors)
-  const [alert, setAlert]           = useState({ type: 'success', msg: '' })
   const [saving, setSaving]         = useState(false)
   const [selectedDept, setSelectedDept] = useState(null)
   const [employeeDeduction, setEmployeeDeduction] = useState(null)
+  const [search, setSearch] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleting, setDeleting] = useState(false)
 
-  // Sync selected department and employee deduction
+  const [duplicateWarning, setDuplicateWarning] = useState('')
+  const [deptError, setDeptError] = useState('')
+
+  // Auto-fill department & telephone when employee selection changes
+  useEffect(() => {
+    if (!form.employee) {
+      setForm(prev => ({ ...prev, department: '', telephone: '' }))
+      setDeptError('')
+      return
+    }
+    const emp = employees.find(e => e._id === form.employee)
+    if (!emp) return
+    const deptId = emp.department
+      ? (typeof emp.department === 'object' ? emp.department._id : emp.department)
+      : ''
+    setForm(prev => ({ ...prev, department: deptId, telephone: emp.telephone || '' }))
+    setDeptError(emp.department ? '' : 'Employee not assigned to a department.')
+  }, [form.employee, employees])
+
   useEffect(() => {
     if (form.department) {
       const dept = departments.find(d => d._id === form.department) || null
@@ -67,7 +90,7 @@ export default function Salary() {
     }
 
     if (form.employee) {
-      const empDed = deductions.find(d => 
+      const empDed = deductions.find(d =>
         (typeof d.employee === 'object' ? d.employee?._id : d.employee) === form.employee
       ) || null
       setEmployeeDeduction(empDed)
@@ -75,6 +98,18 @@ export default function Salary() {
       setEmployeeDeduction(null)
     }
   }, [form.department, form.employee, departments, deductions])
+
+  useEffect(() => {
+    if (form.employee && form.month) {
+      const dup = salaries.find(s => {
+        const empId = typeof s.employee === 'object' ? s.employee?._id : s.employee
+        return empId === form.employee && s.month === form.month && (!editing || s._id !== editing)
+      })
+      setDuplicateWarning(dup ? 'Salary record already exists for this employee in the selected month.' : '')
+    } else {
+      setDuplicateWarning('')
+    }
+  }, [form.employee, form.month, salaries, editing])
 
   const grossSalary = selectedDept ? selectedDept.grossSalary : null
   const deductionNum = employeeDeduction ? employeeDeduction.totalDeduction : 0
@@ -90,6 +125,8 @@ export default function Salary() {
     setEditing(null)
     setForm(emptyForm)
     setErrors(emptyErrors)
+    setDuplicateWarning('')
+    setDeptError('')
     setSelectedDept(null)
     setEmployeeDeduction(null)
     setModal(true)
@@ -100,15 +137,20 @@ export default function Salary() {
     setForm({
       employee:   sal.employee?._id  || '',
       department: sal.department?._id || '',
+      telephone:  sal.employee?.telephone || '',
       month:      sal.month,
     })
     setErrors(emptyErrors)
+    setDuplicateWarning('')
+    setDeptError('')
     setModal(true)
   }
 
   const closeModal = () => {
     setModal(false)
     setErrors(emptyErrors)
+    setDuplicateWarning('')
+    setDeptError('')
   }
 
   const handleSubmit = async (e) => {
@@ -117,9 +159,18 @@ export default function Salary() {
     const hasError = Object.values(errs).some(Boolean)
     if (hasError) { setErrors(errs); return }
 
-    // Check if employee has deduction configured
+    if (duplicateWarning) {
+      addToast(duplicateWarning)
+      return
+    }
+
+    if (deptError) {
+      addToast(deptError)
+      return
+    }
+
     if (!employeeDeduction) {
-      setAlert({ type: 'error', msg: 'Please configure deduction for this employee first in the Deductions page.' })
+      addToast('Please configure deduction for this employee first in the Deductions page.')
       return
     }
 
@@ -132,10 +183,10 @@ export default function Salary() {
     try {
       if (editing) {
         await editSalary(editing, payload)
-        setAlert({ type: 'success', msg: 'Salary updated!' })
+        addToast('Salary record updated successfully!')
       } else {
         await addSalary(payload)
-        setAlert({ type: 'success', msg: 'Salary record added!' })
+        addToast('Salary record added successfully!')
       }
       closeModal()
       setForm(emptyForm)
@@ -143,31 +194,69 @@ export default function Salary() {
       setSelectedDept(null)
       setEmployeeDeduction(null)
     } catch (err) {
-      setAlert({ type: 'error', msg: err.message || 'Operation failed' })
+      const msg = err.message || err.response?.data?.message || 'Operation failed'
+      if (msg.toLowerCase().includes('already exists')) {
+        setDuplicateWarning(msg)
+      } else {
+        addToast(msg)
+      }
     } finally { setSaving(false) }
   }
 
-  const handleDelete = async (id) => {
-    if (!confirm('Delete this salary record?')) return
+  const handleDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
     try {
-      await removeSalary(id)
-      setAlert({ type: 'success', msg: 'Deleted.' })
+      await removeSalary(deleteTarget)
+      addToast('Salary record deleted successfully.')
     } catch (err) {
-      setAlert({ type: 'error', msg: err.message })
-    }
+      addToast(err.message || 'Delete failed')
+    } finally { setDeleting(false); setDeleteTarget(null) }
   }
 
+  const filtered = useMemo(() => {
+    if (!search.trim()) return salaries
+    const q = search.toLowerCase()
+    return salaries.filter(r => {
+      const name = `${r.employee?.firstName || ''} ${r.employee?.lastName || ''}`.toLowerCase()
+      return name.includes(q)
+    })
+  }, [salaries, search])
+
+  const totals = useMemo(() => {
+    if (!filtered.length) return null
+    return {
+      employee: 'TOTAL',
+      department: `${filtered.length} records`,
+      grossSalary: formatCurrency(filtered.reduce((s, r) => s + (r.grossSalary || 0), 0)),
+      deduction: formatCurrency(filtered.reduce((s, r) => s + (r.totalDeduction || 0), 0)),
+      netSalary: formatCurrency(filtered.reduce((s, r) => s + (r.netSalary || 0), 0)),
+      month: '',
+      status: '',
+      actions: '',
+    }
+  }, [filtered])
+
   const columns = [
-    { key: 'employee',    label: 'Employee',   render: r => <span className="font-semibold">{r.employee?.firstName} {r.employee?.lastName}</span> },
-    { key: 'department',  label: 'Department', render: r => r.department?.departmentName || '—' },
-    { key: 'grossSalary', label: 'Gross',      render: r => formatCurrency(r.grossSalary) },
-    { key: 'deduction',   label: 'Deduction',  render: r => <span className="text-red-500">{formatCurrency(r.totalDeduction)}</span> },
-    { key: 'netSalary',   label: 'Net Salary', render: r => <span className="badge-green font-bold">{formatCurrency(r.netSalary)}</span> },
+    { key: 'employee',    label: 'Employee',     render: r => <span className="font-semibold">{r.employee?.firstName} {r.employee?.lastName}</span> },
+    { key: 'telephone',   label: 'Telephone',    render: r => r.employee?.telephone || r.telephone || '—' },
+    { key: 'department',  label: 'Department',   render: r => r.department?.departmentName || '—' },
+    { key: 'grossSalary', label: 'Base Salary',  render: r => formatCurrency(r.grossSalary) },
+    { key: 'deduction',   label: 'Deductions',   render: r => <span className="font-medium text-green-800">{formatCurrency(r.totalDeduction)}</span> },
+    { key: 'netSalary',   label: 'Net Salary',   render: r => <span className="badge-green-light font-bold">{formatCurrency(r.netSalary)}</span> },
     { key: 'month',       label: 'Month' },
-    { key: 'actions',     label: 'Actions',    render: r => (
-      <div className="flex gap-2">
-        <Button variant="warning" icon={Pencil} onClick={() => openEdit(r)}>Edit</Button>
-        <Button variant="danger"  icon={Trash2} onClick={() => handleDelete(r._id)}>Delete</Button>
+    { key: 'status',      label: 'Status',       render: r => r.netSalary > 0
+      ? <span className="flex items-center gap-1.5 text-green-700 font-medium text-xs"><CheckCircle size={14} /> Paid</span>
+      : <span className="flex items-center gap-1.5 text-amber-600 font-medium text-xs"><Clock size={14} /> Pending</span>
+    },
+    { key: 'actions',     label: 'Actions',      render: r => (
+      <div className="flex gap-1.5">
+        <button onClick={() => openEdit(r)} className="p-1.5 rounded-md text-green-600 hover:bg-green-50 transition-all" title="Edit">
+          <Pencil size={16} />
+        </button>
+        <button onClick={() => setDeleteTarget(r._id)} className="p-1.5 rounded-md text-green-800 hover:bg-green-50 transition-all" title="Delete">
+          <Trash2 size={16} />
+        </button>
       </div>
     )},
   ]
@@ -177,29 +266,55 @@ export default function Salary() {
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-6">
         <div>
           <h1 className="page-title">Salary Management</h1>
-          <p className="page-subtitle">{salaries.length} salary records</p>
+          <p className="page-subtitle">{filtered.length} salary records{search && ` (filtered from ${salaries.length})`}</p>
         </div>
         <Button variant="primary" icon={Plus} onClick={openAdd} className="w-full sm:w-auto">
           Add Salary
         </Button>
       </div>
 
-      {alert.msg && (
-        <Alert type={alert.type} message={alert.msg} onClose={() => setAlert({ ...alert, msg: '' })} />
-      )}
+      <div className="card p-4 mb-4">
+        <div className="relative max-w-xs">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+          <input
+            type="text"
+            placeholder="Search by employee name..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            className="input-field pl-9 text-sm"
+          />
+        </div>
+      </div>
 
-      <Table columns={columns} data={salaries} loading={loading} emptyMessage="No salary records yet." />
+      <div className="card p-4 sm:p-5 mb-6 bg-green-50 border-green-200">
+        <h3 className="text-sm font-bold text-green-800 flex items-center gap-2 mb-2">
+          <Calculator size={16} />
+          Payroll Calculation Guide
+        </h3>
+        <p className="text-xs text-green-700 leading-relaxed">
+          <strong>Formula:</strong> Base Salary (from Department) — Total Deductions (Tax + Insurance + Pension + Loan + Other) = <strong>Net Salary</strong>.
+          Each employee must have a configured deduction record before generating salary.
+        </p>
+      </div>
+
+      <Table
+        columns={columns}
+        data={filtered}
+        loading={loading}
+        emptyMessage="No salary records yet."
+        totalsRow={totals}
+        searchable={false}
+      />
 
       <Modal isOpen={modal} title={editing ? 'Update Salary' : 'Add Salary Record'} onClose={closeModal}>
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
 
-          {/* Employee */}
           <div className="flex flex-col gap-1">
             <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">
               Employee *
             </label>
             <select
-              className={`input-field ${errors.employee ? 'border-red-400 focus:ring-red-400' : ''}`}
+              className={`input-field ${errors.employee ? 'border-green-700 focus:ring-green-700' : ''}`}
               value={form.employee}
               onChange={e => set('employee', e.target.value)}
             >
@@ -210,44 +325,56 @@ export default function Salary() {
                 </option>
               ))}
             </select>
-            {errors.employee && <span className="text-xs text-red-500">{errors.employee}</span>}
+            {errors.employee && <span className="text-xs text-green-700 font-medium">{errors.employee}</span>}
           </div>
 
-          {/* Department */}
           <div className="flex flex-col gap-1">
             <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">
               Department *
             </label>
-            <select
-              className={`input-field ${errors.department ? 'border-red-400 focus:ring-red-400' : ''}`}
-              value={form.department}
-              onChange={e => set('department', e.target.value)}
-            >
-              <option value="">Select department</option>
-              {departments.map(d => (
-                <option key={d._id} value={d._id}>
-                  {d.departmentName} — Gross: {formatCurrency(d.grossSalary)}
-                </option>
-              ))}
-            </select>
-            {errors.department && <span className="text-xs text-red-500">{errors.department}</span>}
+            <input
+              type="text"
+              className="input-field bg-slate-50 cursor-not-allowed"
+              value={
+                form.department
+                  ? departments.find(d => d._id === form.department)?.departmentName || 'Unknown'
+                  : ''
+              }
+              readOnly
+              placeholder="Select an employee first"
+            />
+            {errors.department && <span className="text-xs text-green-700 font-medium">{errors.department}</span>}
+            {deptError && <span className="text-xs text-red-600 font-medium">{deptError}</span>}
           </div>
 
-          {/* Department salary info card */}
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">
+              Telephone
+            </label>
+            <input
+              type="text"
+              className="input-field bg-slate-50 cursor-not-allowed"
+              value={form.telephone || ''}
+              readOnly
+              placeholder="Select an employee first"
+            />
+          </div>
+
           {selectedDept && (
-            <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 text-sm">
-              <p className="font-semibold text-blue-700 mb-1">Department Salary Structure</p>
+            <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-3 text-sm">
+              <p className="font-semibold text-green-700 mb-1 flex items-center gap-1.5">
+                <DollarSign size={14} /> Department Salary Structure
+              </p>
               <div className="flex justify-between">
-                <span className="text-blue-600">Gross Salary:</span>
-                <span className="font-bold text-blue-700">{formatCurrency(selectedDept.grossSalary)}</span>
+                <span className="text-green-600">Gross Salary:</span>
+                <span className="font-bold text-green-800">{formatCurrency(selectedDept.grossSalary)}</span>
               </div>
             </div>
           )}
 
-          {/* Employee Deduction Info (read-only) */}
           {form.employee && (
             employeeDeduction ? (
-              <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 text-sm">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm">
                 <p className="font-semibold text-slate-700 mb-2">Employee Deduction Breakdown</p>
                 <div className="space-y-1 text-xs">
                   <div className="flex justify-between">
@@ -272,16 +399,16 @@ export default function Salary() {
                   </div>
                   <div className="flex justify-between pt-1 border-t border-slate-300">
                     <span className="text-slate-700 font-semibold">Total Deduction:</span>
-                    <span className="font-bold text-red-600">{formatCurrency(employeeDeduction.totalDeduction)}</span>
+                    <span className="font-bold text-green-800">{formatCurrency(employeeDeduction.totalDeduction)}</span>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="bg-amber-50 border border-amber-300 rounded-lg px-4 py-3 flex items-start gap-2">
-                <AlertCircle size={18} className="text-amber-600 mt-0.5 flex-shrink-0" />
+              <div className="bg-green-50 border border-green-400 rounded-xl px-4 py-3 flex items-start gap-2">
+                <AlertCircle size={18} className="text-green-700 mt-0.5 flex-shrink-0" />
                 <div className="text-sm">
-                  <p className="font-semibold text-amber-800">No deduction configured</p>
-                  <p className="text-amber-700 text-xs mt-1">
+                  <p className="font-semibold text-green-900">No deduction configured</p>
+                  <p className="text-green-700 text-xs mt-1">
                     Please configure deduction for this employee in the Deductions page before creating salary record.
                   </p>
                 </div>
@@ -289,7 +416,6 @@ export default function Salary() {
             )
           )}
 
-          {/* Month */}
           <FormInput
             label="Month *"
             type="month"
@@ -299,17 +425,25 @@ export default function Salary() {
             onChange={e => set('month', e.target.value)}
           />
 
-          {/* Net salary preview */}
+          {duplicateWarning && (
+            <div className="bg-green-800 border border-green-900 rounded-xl px-4 py-3 flex items-start gap-2">
+              <AlertCircle size={18} className="text-white mt-0.5 flex-shrink-0" />
+              <div className="text-sm">
+                <p className="font-semibold text-white">{duplicateWarning}</p>
+              </div>
+            </div>
+          )}
+
           {selectedDept && employeeDeduction && (
-            <div className={`rounded-lg px-4 py-3 flex justify-between items-center border ${
+            <div className={`rounded-xl px-4 py-3 flex justify-between items-center border ${
               netNegative
-                ? 'bg-red-50 border-red-300'
-                : 'bg-emerald-50 border-emerald-200'
+                ? 'bg-green-100 border-green-700'
+                : 'bg-green-50 border-green-300'
             }`}>
-              <span className={`text-sm font-medium ${netNegative ? 'text-red-700' : 'text-emerald-700'}`}>
-                {netNegative ? '⚠ Net Salary is negative — adjust deduction' : 'Net Salary (auto-calculated)'}
+              <span className={`text-sm font-medium ${netNegative ? 'text-green-900' : 'text-green-700'}`}>
+                {netNegative ? 'Net Salary is negative — adjust deduction' : 'Net Salary (auto-calculated)'}
               </span>
-              <span className={`font-black text-lg ${netNegative ? 'text-red-700' : 'text-emerald-700'}`}>
+              <span className={`font-black text-lg ${netNegative ? 'text-green-900' : 'text-green-800'}`}>
                 {formatCurrency(netPreview)}
               </span>
             </div>
@@ -321,7 +455,7 @@ export default function Salary() {
               type="submit"
               loading={saving}
               className="flex-1"
-              disabled={netNegative || !employeeDeduction}
+              disabled={netNegative || !employeeDeduction || !!duplicateWarning || !!deptError}
             >
               {editing ? 'Update' : 'Save Salary'}
             </Button>
@@ -331,6 +465,15 @@ export default function Salary() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmModal
+        isOpen={!!deleteTarget}
+        title="Delete Salary Record"
+        message="Are you sure you want to delete this record? This action cannot be undone."
+        onConfirm={handleDelete}
+        onCancel={() => setDeleteTarget(null)}
+        loading={deleting}
+      />
     </div>
   )
 }

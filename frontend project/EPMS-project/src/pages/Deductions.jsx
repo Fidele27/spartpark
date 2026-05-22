@@ -1,13 +1,14 @@
 import { useState, useMemo } from 'react'
-import { Plus, Pencil, Trash2 } from 'lucide-react'
+import { Plus, Pencil, Trash2, DollarSign, Search } from 'lucide-react'
 import { useDeductions } from '../hooks/useDeductions'
 import { useEmployees } from '../hooks/useEmployees'
 import { useDepartments } from '../hooks/useDepartments'
+import { useToast } from '../context/ToastContext'
 import Table from '../components/Table'
 import Button from '../components/Button'
 import FormInput from '../components/FormInput'
 import Modal from '../components/Modal'
-import Alert from '../components/Alert'
+import ConfirmModal from '../components/ConfirmModal'
 import { formatCurrency } from '../utils/formatCurrency'
 
 const emptyForm = {
@@ -47,24 +48,23 @@ export default function Deductions() {
   const { deductions, loading, addDeduction, editDeduction, removeDeduction } = useDeductions()
   const { employees }   = useEmployees()
   const { departments } = useDepartments()
+  const { addToast } = useToast()
 
   const [modal, setModal]     = useState(false)
   const [editing, setEditing] = useState(null)
   const [form, setForm]       = useState(emptyForm)
   const [errors, setErrors]   = useState(emptyErrors)
-  const [alert, setAlert]     = useState({ type: 'success', msg: '' })
   const [saving, setSaving]   = useState(false)
-
-  // Filters
-  const [filterDept, setFilterDept] = useState('')
-  const [filterEmp,  setFilterEmp]  = useState('')
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleting, setDeleting] = useState(false)
 
   const set = (k, v) => {
     setForm(f => ({ ...f, [k]: v }))
     setErrors(e => ({ ...e, [k]: '' }))
   }
 
-  // When employee is selected, auto-fill department from employee record
+  const [searchText, setSearchText] = useState('')
+
   const handleEmployeeChange = (empId) => {
     set('employee', empId)
     if (empId) {
@@ -110,8 +110,6 @@ export default function Deductions() {
     const errs = validate(form)
     if (Object.values(errs).some(Boolean)) { setErrors(errs); return }
 
-    // Check gross salary
-    // const emp  = employees.find(x => x._id === form.employee)
     const dept = departments.find(x => x._id === form.department)
     const total = calcTotal(form)
     if (dept && total > dept.grossSalary) {
@@ -135,39 +133,28 @@ export default function Deductions() {
     try {
       if (editing) {
         await editDeduction(editing, payload)
-        setAlert({ type: 'success', msg: 'Deduction updated!' })
+        addToast('Deduction record updated successfully!')
       } else {
         await addDeduction(payload)
-        setAlert({ type: 'success', msg: 'Deduction record created!' })
+        addToast('Deduction record created successfully!')
       }
       closeModal()
     } catch (err) {
-      setAlert({ type: 'error', msg: err.message || 'Operation failed' })
+      addToast(err.message || 'Operation failed')
     } finally { setSaving(false) }
   }
 
-  const handleDelete = async (id) => {
-    if (!confirm('Delete this deduction record?')) return
+  const handleDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
     try {
-      await removeDeduction(id)
-      setAlert({ type: 'success', msg: 'Deduction deleted.' })
+      await removeDeduction(deleteTarget)
+      addToast('Deduction record deleted successfully.')
     } catch (err) {
-      setAlert({ type: 'error', msg: err.message })
-    }
+      addToast(err.message || 'Delete failed')
+    } finally { setDeleting(false); setDeleteTarget(null) }
   }
 
-  // Apply filters
-  const filtered = useMemo(() => {
-    return deductions.filter(d => {
-      const deptId = typeof d.department === 'object' ? d.department?._id : d.department
-      const empId  = typeof d.employee   === 'object' ? d.employee?._id   : d.employee
-      if (filterDept && deptId !== filterDept) return false
-      if (filterEmp  && empId  !== filterEmp)  return false
-      return true
-    })
-  }, [deductions, filterDept, filterEmp])
-
-  // Employees not yet having a deduction record (for add form)
   const employeesWithDeduction = new Set(deductions.map(d =>
     typeof d.employee === 'object' ? d.employee?._id : d.employee
   ))
@@ -175,7 +162,16 @@ export default function Deductions() {
     ? employees
     : employees.filter(e => !employeesWithDeduction.has(e._id))
 
-  const totalDeduction = filtered.reduce((s, d) => s + (d.totalDeduction || 0), 0)
+  const visibleRows = useMemo(() => {
+    if (!searchText.trim()) return deductions
+    const q = searchText.toLowerCase()
+    return deductions.filter(d => {
+      const name = `${d.employee?.firstName || ''} ${d.employee?.lastName || ''}`.toLowerCase()
+      return name.includes(q)
+    })
+  }, [deductions, searchText])
+
+  const totalDeduction = visibleRows.reduce((s, d) => s + (d.totalDeduction || 0), 0)
 
   const formTotal = calcTotal(form)
   const formDept  = departments.find(x => x._id === form.department)
@@ -196,85 +192,67 @@ export default function Deductions() {
     { key: 'loan',       label: 'Loan',       render: r => formatCurrency(r.loan || 0) },
     { key: 'other',      label: 'Other',      render: r => formatCurrency(r.other || 0) },
     { key: 'total',      label: 'Total Deduction', render: r => (
-      <span className="font-bold text-red-600">{formatCurrency(r.totalDeduction || 0)}</span>
+      <span className="font-bold text-green-800">{formatCurrency(r.totalDeduction || 0)}</span>
     )},
     { key: 'actions',    label: 'Actions',    render: r => (
-      <div className="flex gap-2">
-        <Button variant="warning" icon={Pencil} onClick={() => openEdit(r)}>Edit</Button>
-        <Button variant="danger"  icon={Trash2} onClick={() => handleDelete(r._id)}>Delete</Button>
+      <div className="flex gap-1.5">
+        <button onClick={() => openEdit(r)} className="p-1.5 rounded-md text-green-600 hover:bg-green-50 transition-all" title="Edit">
+          <Pencil size={16} />
+        </button>
+        <button onClick={() => setDeleteTarget(r._id)} className="p-1.5 rounded-md text-green-800 hover:bg-green-50 transition-all" title="Delete">
+          <Trash2 size={16} />
+        </button>
       </div>
     )},
   ]
 
   return (
     <div>
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-6">
         <div>
           <h1 className="page-title">Deductions</h1>
-          <p className="page-subtitle">{deductions.length} deduction records</p>
+          <p className="page-subtitle">{visibleRows.length} deduction records{searchText && ` (filtered from ${deductions.length})`}</p>
         </div>
         <Button variant="primary" icon={Plus} onClick={openAdd} className="w-full sm:w-auto">
           Add Deduction
         </Button>
       </div>
 
-      {alert.msg && (
-        <Alert type={alert.type} message={alert.msg} onClose={() => setAlert({ ...alert, msg: '' })} />
-      )}
-
-      {/* Filters */}
-      <div className="card p-4 mb-4 flex flex-col sm:flex-row gap-3">
-        <div className="flex flex-col gap-1 flex-1">
-          <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Filter by Department</label>
-          <select className="input-field" value={filterDept} onChange={e => { setFilterDept(e.target.value); setFilterEmp('') }}>
-            <option value="">All Departments</option>
-            {departments.map(d => <option key={d._id} value={d._id}>{d.departmentName}</option>)}
-          </select>
+      <div className="card p-4 mb-4">
+        <div className="relative max-w-xs">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+          <input
+            type="text"
+            placeholder="Search by employee name..."
+            value={searchText}
+            onChange={e => setSearchText(e.target.value)}
+            className="input-field pl-9 text-sm"
+          />
         </div>
-        <div className="flex flex-col gap-1 flex-1">
-          <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Filter by Employee</label>
-          <select className="input-field" value={filterEmp} onChange={e => setFilterEmp(e.target.value)}>
-            <option value="">All Employees</option>
-            {employees
-              .filter(e => !filterDept || (typeof e.department === 'object' ? e.department?._id : e.department) === filterDept)
-              .map(e => <option key={e._id} value={e._id}>{e.firstName} {e.lastName}</option>)}
-          </select>
-        </div>
-        {(filterDept || filterEmp) && (
-          <div className="flex items-end">
-            <Button variant="secondary" onClick={() => { setFilterDept(''); setFilterEmp('') }}>
-              Clear Filters
-            </Button>
-          </div>
-        )}
       </div>
 
-      {/* Summary */}
-      {filtered.length > 0 && (
+      {(deductions.length > 0 || searchText) && (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
           <div className="card p-3">
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Showing</p>
-            <p className="text-xl font-black text-slate-800">{filtered.length} records</p>
+            <p className="text-xl font-black text-slate-800">{visibleRows.length} of {deductions.length}</p>
           </div>
           <div className="card p-3">
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Total Deductions</p>
-            <p className="text-xl font-black text-red-600">{formatCurrency(totalDeduction)}</p>
+            <p className="text-xl font-black text-green-800">{formatCurrency(totalDeduction)}</p>
           </div>
         </div>
       )}
 
-      <Table columns={columns} data={filtered} loading={loading} emptyMessage="No deduction records yet." />
+      <Table columns={columns} data={visibleRows} loading={loading} searchable={false} emptyMessage="No deduction records yet." />
 
-      {/* Modal */}
       <Modal isOpen={modal} title={editing ? 'Update Deduction' : 'Add Deduction Record'} onClose={closeModal}>
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
 
-          {/* Employee */}
           <div className="flex flex-col gap-1">
             <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Employee *</label>
             <select
-              className={`input-field ${errors.employee ? 'border-red-400 focus:ring-red-400' : ''}`}
+              className={`input-field ${errors.employee ? 'border-green-700 focus:ring-green-700' : ''}`}
               value={form.employee}
               onChange={e => handleEmployeeChange(e.target.value)}
               disabled={!!editing}
@@ -286,17 +264,16 @@ export default function Deductions() {
                 </option>
               ))}
             </select>
-            {errors.employee && <span className="text-xs text-red-500">{errors.employee}</span>}
+            {errors.employee && <span className="text-xs text-green-700 font-medium">{errors.employee}</span>}
             {!editing && availableEmployees.length === 0 && (
-              <span className="text-xs text-amber-600">All employees already have deduction records.</span>
+              <span className="text-xs text-green-700">All employees already have deduction records.</span>
             )}
           </div>
 
-          {/* Department (auto-filled, read-only) */}
           <div className="flex flex-col gap-1">
             <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Department *</label>
             <select
-              className={`input-field ${errors.department ? 'border-red-400 focus:ring-red-400' : ''}`}
+              className={`input-field ${errors.department ? 'border-green-700 focus:ring-green-700' : ''}`}
               value={form.department}
               onChange={e => set('department', e.target.value)}
             >
@@ -307,18 +284,18 @@ export default function Deductions() {
                 </option>
               ))}
             </select>
-            {errors.department && <span className="text-xs text-red-500">{errors.department}</span>}
+            {errors.department && <span className="text-xs text-green-700 font-medium">{errors.department}</span>}
           </div>
 
-          {/* Gross salary info */}
           {formDept && (
-            <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-2 text-sm flex justify-between">
-              <span className="text-blue-600 font-medium">Gross Salary:</span>
-              <span className="font-bold text-blue-700">{formatCurrency(formDept.grossSalary)}</span>
+            <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-2 text-sm flex justify-between items-center">
+              <span className="text-green-700 font-medium flex items-center gap-1.5">
+                <DollarSign size={14} /> Gross Salary:
+              </span>
+              <span className="font-bold text-green-800">{formatCurrency(formDept.grossSalary)}</span>
             </div>
           )}
 
-          {/* Deduction fields */}
           <div className="grid grid-cols-2 gap-3">
             <FormInput label="Tax (RWF)" type="number" min="0" placeholder="0"
               value={form.tax} error={errors.tax}
@@ -338,21 +315,20 @@ export default function Deductions() {
               className="col-span-2" />
           </div>
 
-          {/* Live total + net preview */}
           <div className="space-y-2">
-            <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-2 flex justify-between text-sm">
-              <span className="text-slate-600 font-medium">Total Deduction:</span>
-              <span className="font-bold text-red-600">{formatCurrency(formTotal)}</span>
+            <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-2 flex justify-between text-sm">
+              <span className="text-green-700 font-medium">Total Deduction:</span>
+              <span className="font-bold text-green-800">{formatCurrency(formTotal)}</span>
             </div>
 
             {formDept && (
-              <div className={`rounded-lg px-4 py-2 flex justify-between text-sm border ${
-                netNegative ? 'bg-red-50 border-red-300' : 'bg-emerald-50 border-emerald-200'
+              <div className={`rounded-xl px-4 py-2 flex justify-between text-sm border ${
+                netNegative ? 'bg-green-100 border-green-700' : 'bg-green-50 border-green-300'
               }`}>
-                <span className={`font-medium ${netNegative ? 'text-red-700' : 'text-emerald-700'}`}>
-                  {netNegative ? '⚠ Net salary would be negative' : 'Net Salary after deduction:'}
+                <span className={`font-medium ${netNegative ? 'text-green-900' : 'text-green-700'}`}>
+                  {netNegative ? 'Net salary would be negative — adjust deductions' : 'Net Salary after deduction:'}
                 </span>
-                <span className={`font-black ${netNegative ? 'text-red-700' : 'text-emerald-700'}`}>
+                <span className={`font-black ${netNegative ? 'text-green-900' : 'text-green-800'}`}>
                   {formatCurrency(netPreview)}
                 </span>
               </div>
@@ -369,6 +345,15 @@ export default function Deductions() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmModal
+        isOpen={!!deleteTarget}
+        title="Delete Deduction Record"
+        message="Are you sure you want to delete this record? This action cannot be undone."
+        onConfirm={handleDelete}
+        onCancel={() => setDeleteTarget(null)}
+        loading={deleting}
+      />
     </div>
   )
 }

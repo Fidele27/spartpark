@@ -6,6 +6,12 @@ const departmentSchema = new mongoose.Schema({
     required: [true, 'Department code is required'],
     uppercase: true,
     trim: true,
+    validate: {
+      validator: function (v) {
+        return /^(?=.*[0-9])(?=.*[A-Z])[A-Z0-9]{5}$/.test(v);
+      },
+      message: 'Department code must be exactly 5 characters, uppercase, and contain both letters and numbers'
+    }
   },
   departmentName: {
     type: String,

@@ -1,59 +1,68 @@
-/* 1. Use the modern import for Tailwind v4 */
 @import "tailwindcss";
 
 @layer base {
-  * { 
-    box-sizing: border-box; 
+  * {
+    box-sizing: border-box;
   }
-  
+
   body {
     @apply bg-slate-50 text-slate-800 font-sans antialiased;
   }
-  
-  /* Ensure proper mobile viewport */
+
   html {
     @apply scroll-smooth;
   }
 }
 
 @layer components {
-  /* Buttons */
   .btn-primary {
-    @apply bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold;
-    @apply hover:bg-blue-800 active:scale-95 transition-all duration-150;
+    @apply bg-green-600 text-white px-4 py-2.5 rounded-lg text-sm font-semibold;
+    @apply hover:bg-green-700 active:scale-[0.97] transition-all duration-150;
     @apply disabled:opacity-50 disabled:cursor-not-allowed;
-    @apply focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2;
+    @apply focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2;
+    @apply shadow-sm hover:shadow-md;
   }
 
   .btn-secondary {
-    @apply bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-semibold;
-    @apply hover:bg-slate-300 active:scale-95 transition-all duration-150;
-    @apply focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-2;
+    @apply bg-slate-100 text-slate-700 px-4 py-2.5 rounded-lg text-sm font-semibold;
+    @apply hover:bg-slate-200 active:scale-[0.97] transition-all duration-150;
+    @apply border border-slate-300;
+    @apply focus:outline-none focus:ring-2 focus:ring-green-400 focus:ring-offset-2;
   }
 
-  .btn-danger {
-    @apply bg-red-500 text-white px-3 py-1.5 rounded-md text-xs font-semibold;
-    @apply hover:bg-red-600 active:scale-95 transition-all duration-150;
-    @apply focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2;
+  .btn-success {
+    @apply bg-green-500 text-white px-4 py-2.5 rounded-lg text-sm font-semibold;
+    @apply hover:bg-green-600 active:scale-[0.97] transition-all duration-150;
+    @apply shadow-sm hover:shadow-md;
+    @apply focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2;
   }
 
-  .btn-warning {
-    @apply bg-amber-400 text-amber-900 px-3 py-1.5 rounded-md text-xs font-semibold;
-    @apply hover:bg-amber-500 active:scale-95 transition-all duration-150;
-    @apply focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2;
+  .btn-outline-green {
+    @apply border-2 border-green-600 text-green-700 px-4 py-2.5 rounded-lg text-sm font-semibold bg-white;
+    @apply hover:bg-green-50 active:scale-[0.97] transition-all duration-150;
+    @apply focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2;
   }
 
-  /* Form Fields */
+  .btn-ghost {
+    @apply text-green-700 px-3 py-1.5 rounded-lg text-sm font-semibold;
+    @apply hover:bg-green-50 active:scale-[0.97] transition-all duration-150;
+    @apply focus:outline-none focus:ring-2 focus:ring-green-400 focus:ring-offset-2;
+  }
+
   .input-field {
     @apply w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm bg-white transition-all;
-    @apply focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent;
+    @apply focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500;
     @apply placeholder:text-slate-400;
     @apply disabled:bg-slate-50 disabled:text-slate-500;
   }
 
-  /* Layout & Typography */
   .card {
-    @apply bg-white rounded-lg border border-slate-200 shadow-sm;
+    @apply bg-white rounded-xl border border-slate-200 shadow-sm;
+  }
+
+  .card-hover {
+    @apply bg-white rounded-xl border border-slate-200 shadow-sm;
+    @apply hover:shadow-md hover:border-green-200 transition-all duration-200;
   }
 
   .page-title {
@@ -64,29 +73,26 @@
     @apply text-sm text-slate-500 mb-4 sm:mb-6;
   }
 
-  /* Table Cells */
   .th-cell {
-    @apply px-3 sm:px-4 py-3 text-left text-xs font-semibold text-white uppercase tracking-wide;
+    @apply px-3 sm:px-4 py-3.5 text-left text-xs font-semibold text-white uppercase tracking-wider;
   }
 
   .td-cell {
     @apply px-3 sm:px-4 py-3 text-sm text-slate-700;
   }
 
-  /* Badges */
-  .badge-green { 
-    @apply inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800; 
-  }
-  
-  .badge-blue { 
-    @apply inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800; 
-  }
-  
-  .badge-amber { 
-    @apply inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800; 
+  .badge-green-light {
+    @apply inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700;
   }
 
-  /* Responsive utilities */
+  .badge-green-dark {
+    @apply inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-700 text-white;
+  }
+
+  .badge-green-outline {
+    @apply inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border border-green-600 text-green-700;
+  }
+
   .container-responsive {
     @apply max-w-7xl mx-auto px-4 sm:px-6 lg:px-8;
   }
@@ -102,18 +108,47 @@
   .text-responsive {
     @apply text-sm sm:text-base;
   }
+
+  .section-title {
+    @apply text-base sm:text-lg font-bold text-slate-800 mb-4 flex items-center gap-2;
+  }
+
+  .md-elevation-1 {
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06);
+  }
+
+  .md-elevation-2 {
+    box-shadow: 0 4px 6px rgba(0,0,0,0.07), 0 2px 4px rgba(0,0,0,0.06);
+  }
+
+  .step-number {
+    @apply w-10 h-10 rounded-full bg-green-100 text-green-700 font-bold flex items-center justify-center text-lg shrink-0;
+  }
+
+  .quick-action-btn {
+    @apply flex items-center gap-3 px-5 py-3.5 rounded-xl font-semibold text-sm transition-all duration-200;
+    @apply shadow-sm hover:shadow-md active:scale-[0.98];
+  }
 }
 
-/* Mobile-first responsive breakpoints */
+@keyframes slide-in {
+  from { transform: translateX(100%); opacity: 0; }
+  to   { transform: translateX(0);    opacity: 1; }
+}
+
+.animate-slide-in {
+  animation: slide-in 0.3s ease-out;
+}
+
 @media (max-width: 640px) {
   .mobile-stack {
     flex-direction: column;
   }
-  
+
   .mobile-full {
     width: 100%;
   }
-  
+
   .mobile-hidden {
     display: none;
   }

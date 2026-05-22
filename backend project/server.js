@@ -5,6 +5,7 @@ const session = require('express-session');
 const connectDB = require('./config/db');
 const { notFound, errorHandler } = require('./middlewares/errorMiddleware');
 
+// Routes
 const authRoutes = require('./routes/authRoutes');
 const departmentRoutes = require('./routes/departmentRoutes');
 const employeeRoutes = require('./routes/employeeRoutes');
@@ -13,8 +14,10 @@ const deductionRoutes = require('./routes/deductionRoutes');
 
 const app = express();
 
+// Connect to Database
 connectDB();
 
+// Middleware
 app.use(cors({
   origin: ['http://localhost:3000', 'http://127.0.0.1:3000', 'http://localhost:3001', 'http://localhost:3002', 'http://127.0.0.1:3002'],
   credentials: true,
@@ -30,23 +33,25 @@ app.use(session({
   resave: false,
   saveUninitialized: false,
   cookie: {
-    secure: false,
+    secure: process.env.NODE_ENV === 'production', // true in production
     httpOnly: true,
     maxAge: 1000 * 60 * 60 * 8,
   },
 }));
 
-// Root check
-app.get('/', (_req, res) => {
-  res.json({ message: 'EPMS API is running' });
-});
-
+// API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/departments', departmentRoutes);
 app.use('/api/employees', employeeRoutes);
 app.use('/api/salaries', salaryRoutes);
 app.use('/api/deductions', deductionRoutes);
 
+// Root check (Moved below routes to avoid interference)
+app.get('/', (_req, res) => {
+  res.json({ message: 'EPMS API is running' });
+});
+
+// Error Handling
 app.use(notFound);
 app.use(errorHandler);
 

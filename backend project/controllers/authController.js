@@ -1,4 +1,4 @@
-const { registerUser, loginUser } = require('../services/authService');
+const { registerUser, loginUser, forgotPassword, verifyResetCode, resetPassword } = require('../services/authService');
 
 const register = async (req, res, next) => {
   try {
@@ -37,4 +37,34 @@ const getSession = (req, res) => {
   }
 };
 
-module.exports = { register, login, logout, getSession };
+const forgotPasswordHandler = async (req, res, next) => {
+  try {
+    const result = await forgotPassword(req.body);
+    res.json(result);
+  } catch (error) {
+    res.status(400);
+    next(error);
+  }
+};
+
+const verifyResetCodeHandler = async (req, res, next) => {
+  try {
+    const result = await verifyResetCode(req.body);
+    res.json(result);
+  } catch (error) {
+    res.status(400);
+    next(error);
+  }
+};
+
+const resetPasswordHandler = async (req, res, next) => {
+  try {
+    const result = await resetPassword({ token: req.params.token, password: req.body.password });
+    res.json(result);
+  } catch (error) {
+    res.status(400);
+    next(error);
+  }
+};
+
+module.exports = { register, login, logout, getSession, forgotPassword: forgotPasswordHandler, verifyResetCode: verifyResetCodeHandler, resetPassword: resetPasswordHandler };

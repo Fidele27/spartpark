@@ -5,7 +5,7 @@ const Deduction = require('../models/Deduction');
 
 const getAllSalaries = async (userId) => {
   return await Salary.find({ user: userId })
-    .populate('employee', 'firstName lastName position employeeNumber')
+    .populate('employee', 'firstName lastName position employeeNumber telephone')
     .populate('department', 'departmentName departmentCode')
     .sort({ createdAt: -1 });
 };
@@ -82,9 +82,9 @@ const deleteSalary = async (id, userId) => {
 };
 
 const getPayrollReport = async (month, userId) => {
-  const filter = month ? { month, user: userId } : { user: userId };
+  const filter = month && month !== 'All' ? { month, user: userId } : { user: userId };
   return await Salary.find(filter)
-    .populate('employee', 'firstName lastName position')
+    .populate('employee', 'firstName lastName position telephone department')
     .populate('department', 'departmentName')
     .sort({ month: -1 });
 };

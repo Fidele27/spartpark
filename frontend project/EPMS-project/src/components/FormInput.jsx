@@ -1,4 +1,3 @@
-
 export default function FormInput({ label, error, icon: Icon, className = '', ...props }) {
   return (
     <div className="flex flex-col gap-1">
@@ -15,9 +14,9 @@ export default function FormInput({ label, error, icon: Icon, className = '', ..
             aria-hidden="true"
           />
         )}
-        <input className={`input-field ${Icon ? 'pl-9' : ''} ${error ? 'border-red-400 focus:ring-red-400' : ''} ${className}`} {...props} />
+        <input className={`input-field ${Icon ? 'pl-9' : ''} ${error ? 'border-green-700 focus:ring-green-700' : ''} ${className}`} {...props} />
       </div>
-      {error && <span className="text-xs text-red-500">{error}</span>}
+      {error && <span className="text-xs text-green-700 font-medium">{error}</span>}
     </div>
   )
 }
